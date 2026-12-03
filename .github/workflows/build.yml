@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths: ['*.zip', '.github/workflows/build.yml']
- 
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,21 +12,21 @@ jobs:
       SABLE_COMMIT: 52620ded983ee86215b07f90209b500ad39c4c96
     steps:
       - uses: actions/checkout@v4
- 
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: |
             21
             17
- 
+
       - name: Reuse an earlier Sable build
         id: cache
         uses: actions/cache/restore@v4
         with:
           path: sable.jar
           key: sable-52620ded-v1
- 
+
       - name: Get the Sable backport
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -34,7 +34,7 @@ jobs:
           cd work/sable
           git fetch -q --depth 1 https://github.com/CamelPoem32/sable-backport "$SABLE_COMMIT"
           git checkout -q FETCH_HEAD
- 
+
       - name: Download Create 6.0.8 and lz4
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -47,22 +47,24 @@ jobs:
           LZ4="$HOME/.gradle/caches/modules-2/files-2.1/at.yawk.lz4/lz4-java/1.11.0/b9669fb5e3ccf50a579c9a4f750cab37ce8fce1b"
           mkdir -p "$LZ4"
           curl -fsSL -o "$LZ4/lz4-java-1.11.0.jar" https://repo1.maven.org/maven2/at/yawk/lz4/lz4-java/1.11.0/lz4-java-1.11.0.jar
- 
+
       - name: Build Sable
         if: steps.cache.outputs.cache-hit != 'true'
-        shell: bash
+        shell: bash   # explicit shell => bash -e -o pipefail, so Gradle failures fail the step
+        working-directory: work/sable
         run: |
-          bash ./gradlew -PsableForgeBackport=true :forge:rapierBackportClasses --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log" \
-            --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          # NOTE: rapierBackportClasses only compiles classes. :forge:shadowJar is
+          # assumed to produce the "-all" jar; change it if your task is named differently.
+          bash ./gradlew -PsableForgeBackport=true :forge:rapierBackportClasses :forge:shadowJar --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
           cp forge/build/libs/sable-forge-1.20.1-2.0.0-all.jar "$GITHUB_WORKSPACE/sable.jar"
- 
+
       - name: Save the Sable build
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: sable.jar
           key: sable-52620ded-v1
- 
+
       - name: Build the tree mod
         shell: bash
         run: |
@@ -74,7 +76,7 @@ jobs:
           bash ./gradlew build --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp build/libs/*.jar "$GITHUB_WORKSPACE/sable.jar" "$GITHUB_WORKSPACE/out/"
- 
+
       - name: Show the error
         if: failure()
         run: |
@@ -82,16 +84,16 @@ jobs:
           {
             echo '### Build failed'
             echo '```'
-            grep -E -A12 'error:|What went wrong|^ERROR' build.log | head -80
+            grep -E -A12 'error:|What went wrong|^ERROR' build.log | head -80 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
- 
+
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: mods
           path: out/*.jar
- 
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
