@@ -52,8 +52,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          cd work/sable
-          bash ./gradlew -PsableForgeBackport=true :forge:packageRapierIntoFinalForgeArtifact \
+          bash ./gradlew -PsableForgeBackport=true :forge:rapierBackportClasses --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log" \
             --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
           cp forge/build/libs/sable-forge-1.20.1-2.0.0-all.jar "$GITHUB_WORKSPACE/sable.jar"
  
